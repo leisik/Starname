@@ -9,3 +9,71 @@
 :root {
   color-scheme: dark;
 }
+
+/* Keyframes animate `transform`, so they combine with hover's translate/scale. */
+@theme {
+  --animate-rise: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-card-in: card-in 0.35s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  --animate-card-out: card-out 0.16s ease-in both;
+  --animate-pop: pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  --animate-shake: shake 0.4s ease-in-out;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(12px); }
+  }
+  @keyframes card-in {
+    from { opacity: 0; transform: translateX(32px) rotate(2deg) scale(0.96); }
+  }
+  @keyframes card-out {
+    to { opacity: 0; transform: translateX(-32px) rotate(-2deg) scale(0.96); }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.6); }
+  }
+  @keyframes shake {
+    20%, 60% { transform: translateX(-8px); }
+    40%, 80% { transform: translateX(8px); }
+  }
+}
+
+@layer components {
+  /* One screen tall; pages scroll inside only if they must. */
+  .app-shell {
+    height: var(--app-height, 100dvh);
+    overflow-y: auto;
+    overscroll-behavior: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .btn {
+    cursor: pointer;
+    transition: translate 0.15s, scale 0.15s, box-shadow 0.2s, background-color 0.2s,
+      border-color 0.2s, opacity 0.2s;
+  }
+  .btn:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+  @media (hover: hover) {
+    .btn:enabled:hover,
+    a.btn:hover {
+      translate: 0 -2px;
+      box-shadow: 0 8px 24px rgb(255 255 255 / 0.12);
+    }
+  }
+  .btn:enabled:active,
+  a.btn:active {
+    translate: 0 0;
+    scale: 0.96;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}

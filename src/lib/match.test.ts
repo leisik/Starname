@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMatch, normalize } from "./match";
+import { judge, normalize } from "./match";
 
 describe("normalize", () => {
   it("lowercases, trims and strips accents and punctuation", () => {
@@ -10,11 +10,10 @@ describe("normalize", () => {
   });
 });
 
-describe("isMatch", () => {
+describe("judge", () => {
   it.each([
     ["penelope cruz", "Penélope Cruz"],
     ["leonardo di caprio", "Leonardo DiCaprio"],
-    ["scarlet johanson", "Scarlett Johansson"],
     ["samuel jackson", "Samuel L. Jackson"],
     ["samuel l jackson", "Samuel L. Jackson"],
     ["robert downey", "Robert Downey Jr."],
@@ -26,7 +25,18 @@ describe("isMatch", () => {
     ["j k simmons", "J.K. Simmons"],
     ["night shyamalan", "M. Night Shyamalan"],
   ])("accepts %s for %s", (guess, name) => {
-    expect(isMatch(guess, name)).toBe(true);
+    expect(judge(guess, name)).toBe("correct");
+  });
+
+  it.each([
+    ["katherine heigl", "Catherine Heigl"],
+    ["catehrine heigl", "Catherine Heigl"], // swapped letters
+    ["scarlet johanson", "Scarlett Johansson"],
+    ["scarlt johansson", "Scarlett Johansson"],
+    ["tim hanks", "Tom Hanks"],
+    ["hanks tom", "Tom Hanks"],
+  ])("calls '%s' close to %s", (guess, name) => {
+    expect(judge(guess, name)).toBe("close");
   });
 
   it.each([
@@ -34,20 +44,17 @@ describe("isMatch", () => {
     ["hanks", "Tom Hanks"],
     ["", "Tom Hanks"],
     ["tom cruise", "Tom Hanks"],
-    ["hanks tom", "Tom Hanks"],
-    ["tim hanks", "Tom Hanks"], // no typos in short words
-    ["scarlt johansson", "Scarlett Johansson"], // two typos in one word
     ["joseph gordon", "Joseph Gordon-Levitt"],
     ["bonham carter", "Helena Bonham Carter"],
     ["zen daya", "Zendaya"],
     ["tom hanks ".repeat(20), "Tom Hanks"],
-  ])("rejects '%s' for %s", (guess, name) => {
-    expect(isMatch(guess, name)).toBe(false);
+  ])("calls '%s' wrong for %s", (guess, name) => {
+    expect(judge(guess, name)).toBe("wrong");
   });
 
   it("accepts an alias, but still needs two words", () => {
     const aliases = ["The Rock", "Dwayne"];
-    expect(isMatch("the rock", "Dwayne Johnson", aliases)).toBe(true);
-    expect(isMatch("dwayne", "Dwayne Johnson", aliases)).toBe(false);
+    expect(judge("the rock", "Dwayne Johnson", aliases)).toBe("correct");
+    expect(judge("dwayne", "Dwayne Johnson", aliases)).toBe("wrong");
   });
 });

@@ -2,7 +2,7 @@ import Game from "@/components/Game";
 
 export default function PlayPage() {
   return (
-    <main className="flex flex-1 flex-col items-center p-4">
+    <main className="flex min-h-0 flex-1 flex-col items-center px-4 pt-3">
       <h1 className="sr-only">Guess the actor</h1>
       <Game />
     </main>

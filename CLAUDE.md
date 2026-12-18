@@ -22,7 +22,7 @@ Node comes from nvm: run `source ~/.nvm/nvm.sh` first if `node` is not found.
 ## Rules
 
 - Supabase is accessed only from the server, with the service role key; RLS is on for every table.
-- An actor's name must never reach the client before the round is answered.
+- An actor's name must never reach the client before the round is answered in readable form (rounds carry it encrypted, `src/lib/seal.ts`). The only exception is what the player asks for as a hint (`src/lib/hints.ts`).
 - Store TMDB's `profile_path` only, never image files.
 - Every page shows the TMDB logo and the "not endorsed or certified by TMDB" notice.
 - The data model must allow categories other than actors (`people.category`).

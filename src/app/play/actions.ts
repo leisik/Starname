@@ -2,70 +2,45 @@
 
 // Server actions can be called by anyone, so every argument is checked.
 // A person's name is only returned once the round has been closed.
-import { cookies } from "next/headers";
-import { isMatch } from "@/lib/match";
+import { buildHint, type Hint, HINT_LEVELS } from "@/lib/hints";
+import { after } from "next/server";
+import { judge } from "@/lib/match";
+import { unseal } from "@/lib/seal";
 import { supabase } from "@/lib/supabase";
+import { UUID } from "@/lib/uuid";
 
-const RECENT_COOKIE = "recent";
-const RECENT_LIMIT = 50;
-const PHOTO_BASE = "https://image.tmdb.org/t/p/w500";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type Round = { roundId: string; photoUrl: string };
-export type Result = { correct: boolean; fullName: string };
+// fullName stays null while the round is open.
+export type Result = { correct: boolean; fullName: string | null; close?: boolean };
 
-export async function newRound(): Promise<Round> {
-  const db = supabase();
-  const jar = await cookies();
-  const recent = (jar.get(RECENT_COOKIE)?.value ?? "")
-    .split(".")
-    .filter((id) => UUID.test(id))
-    .slice(-RECENT_LIMIT);
-
-  async function pick(exclude: string[]) {
-    const { data, error } = await db.rpc("pick_person", { p_exclude: exclude });
-    if (error) throw new Error(`Could not pick a person: ${error.message}`);
-    return (data as { id: string; photo_path: string }[])[0];
-  }
-  const person = (await pick(recent)) ?? (await pick([]));
-  if (!person) throw new Error("No people in the database");
-
-  const { data: round, error } = await db
-    .from("rounds")
-    .insert({ person_id: person.id })
-    .select("id")
-    .single();
-  if (error) throw new Error(`Could not start a round: ${error.message}`);
-
-  jar.set(RECENT_COOKIE, [...recent, person.id].slice(-RECENT_LIMIT).join("."), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    maxAge: 60 * 60 * 24 * 30,
-    path: "/",
-  });
-
-  return { roundId: round.id, photoUrl: PHOTO_BASE + person.photo_path };
-}
-
-async function closeRound(roundId: string, guess: string | null): Promise<Result> {
+// Hints give away part of the name on purpose, only while the round is open.
+export async function getHint(roundId: string, level: number): Promise<Hint> {
   if (typeof roundId !== "string" || !UUID.test(roundId)) {
     throw new Error("Invalid round");
   }
-  const db = supabase();
-  const { data, error } = await db
+  if (!Number.isInteger(level) || level < 1 || level > HINT_LEVELS) {
+    throw new Error("Invalid hint");
+  }
+  const { data, error } = await supabase()
     .from("rounds")
-    .select("people(full_name, aliases)")
+    .select("people(full_name, known_for)")
     .eq("id", roundId)
+    .is("answered_at", null)
     .maybeSingle();
-  if (error) throw new Error(`Could not load the round: ${error.message}`);
-  if (!data) throw new Error("Unknown round");
-  const person = data.people as unknown as { full_name: string; aliases: string[] };
+  if (error) throw new Error(`Could not load the hint: ${error.message}`);
+  if (!data) throw new Error("Unknown or already answered round");
+  const person = data.people as unknown as { full_name: string; known_for: string[] };
+  return buildHint(level, person.full_name, person.known_for);
+}
 
-  const correct = guess !== null && isMatch(guess, person.full_name, person.aliases);
-
-  // The answered_at filter lets only one of two simultaneous answers through.
-  const update = await db
+// Marks the round answered and reveals the name. The answered_at filter lets
+// only one of two simultaneous requests through.
+async function closeRound(
+  roundId: string,
+  correct: boolean,
+  guess: string | null,
+): Promise<Result> {
+  const { data, error } = await supabase()
     .from("rounds")
     .update({
       answered_at: new Date().toISOString(),
@@ -74,18 +49,50 @@ async function closeRound(roundId: string, guess: string | null): Promise<Result
     })
     .eq("id", roundId)
     .is("answered_at", null)
-    .select("id");
-  if (update.error) throw new Error(`Could not save the answer: ${update.error.message}`);
-  if (!update.data.length) throw new Error("Round already answered");
-
+    .select("people(full_name)")
+    .maybeSingle();
+  if (error) throw new Error(`Could not save the answer: ${error.message}`);
+  if (!data) throw new Error("Unknown or already answered round");
+  const person = data.people as unknown as { full_name: string };
   return { correct, fullName: person.full_name };
 }
 
+// A wrong guess leaves the round open: the player can try as often as they like.
 export async function submitGuess(roundId: string, guess: string): Promise<Result> {
+  if (typeof roundId !== "string" || !UUID.test(roundId)) {
+    throw new Error("Invalid round");
+  }
   if (typeof guess !== "string") throw new Error("Invalid guess");
-  return closeRound(roundId, guess);
+  const { data, error } = await supabase()
+    .from("rounds")
+    .select("people(full_name, aliases)")
+    .eq("id", roundId)
+    .is("answered_at", null)
+    .maybeSingle();
+  if (error) throw new Error(`Could not check the answer: ${error.message}`);
+  if (!data) throw new Error("Unknown or already answered round");
+  const person = data.people as unknown as { full_name: string; aliases: string[] };
+
+  const verdict = judge(guess, person.full_name, person.aliases);
+  if (verdict !== "correct") {
+    return { correct: false, fullName: null, close: verdict === "close" };
+  }
+  return closeRound(roundId, true, guess);
 }
 
-export async function skipRound(roundId: string): Promise<Result> {
-  return closeRound(roundId, null);
+// Giving up. The name comes out of the sealed copy, so the player gets it at
+// once and the database is updated after the response.
+export async function skipRound(roundId: string, sealedName: string): Promise<Result> {
+  if (typeof roundId !== "string" || !UUID.test(roundId)) {
+    throw new Error("Invalid round");
+  }
+  const fullName = typeof sealedName === "string" ? unseal(roundId, sealedName) : null;
+  if (fullName) {
+    after(() =>
+      closeRound(roundId, false, null).catch((error: Error) => console.error(error.message)),
+    );
+    return { correct: false, fullName };
+  }
+  // Nothing usable sent (a game saved by an older version): ask the database.
+  return closeRound(roundId, false, null);
 }
