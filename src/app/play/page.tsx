@@ -1,4 +1,10 @@
+import type { Metadata } from "next";
 import Game from "@/components/Game";
+
+export const metadata: Metadata = {
+  title: "Play",
+  alternates: { canonical: "/play" },
+};
 
 export default function PlayPage() {
   return (

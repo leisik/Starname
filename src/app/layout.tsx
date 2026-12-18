@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import Footer from "@/components/Footer";
+import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -9,8 +10,11 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Starname",
-  description: "See a famous actor's photo and type their full name.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: "%s – Starname" },
+  description: SITE_DESCRIPTION,
+  openGraph: { type: "website", siteName: "Starname" },
+  twitter: { card: "summary_large_image" },
   appleWebApp: { capable: true, title: "Starname", statusBarStyle: "black" },
 };
 

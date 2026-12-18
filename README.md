@@ -91,6 +91,8 @@ The database is reached only from the server, and row-level security is on for b
 
 Import the repository in [Vercel](https://vercel.com) and add `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as environment variables. The app doesn't need `TMDB_READ_TOKEN` there: only the seed script uses it, and you run that, like the migration, from your own computer.
 
+Link previews, canonical links and the sitemap use the Vercel production address. With a custom domain, set `NEXT_PUBLIC_SITE_URL` to it (for example `https://example.com`) and redeploy.
+
 ## Attribution
 
 <img src="public/tmdb-logo.svg" alt="TMDB" width="120">
