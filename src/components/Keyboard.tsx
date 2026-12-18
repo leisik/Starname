@@ -130,8 +130,8 @@ export default function Keyboard(props: Props) {
         <DeleteKey onDelete={onDelete} />
       </div>
       <div className="flex gap-1">
-        <button type="button" disabled={!props.canGiveUp} className={`${PLAIN} flex-[2] !text-sm`} {...press(props.onGiveUp)}>
-          Give up
+        <button type="button" disabled={!props.canGiveUp} className={`${PLAIN} flex-[2] !text-sm leading-tight`} {...press(props.onGiveUp)}>
+          Don&apos;t know
         </button>
         {/* No hover on touch screens, so the key itself names the next hint. */}
         <button type="button" disabled={!props.canHint} className={`${PLAIN} flex-[2] flex-col !text-sm leading-tight`} {...press(props.onHint)}>

@@ -57,8 +57,8 @@ Open [http://localhost:3000](http://localhost:3000).
 
 - Type the actor's first and last name and press Enter. Try as often as you like.
 - **Almost!** means a spelling slip or swapped words. Capitals, accents, hyphens, middle names and "Jr." don't matter.
-- **Hint** reveals, one at a time: what the actor is known for, the length of the name, the first letter.
-- **Give up** shows the name and ends your streak.
+- **Hint** (or ?) reveals, one at a time: what the actor is known for, the length of the name, the first letter.
+- **Don't know** (or Esc) shows the name and ends your streak.
 - Score, streak and recent results are kept until you close the browser.
 
 ## Commands

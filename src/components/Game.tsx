@@ -400,7 +400,16 @@ export default function Game() {
             }}
             readOnly={!playing}
             // A held-down Enter must not skip past the name.
-            onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.repeat && e.key === "Enter") e.preventDefault();
+              // Holding Escape must not run through several actors.
+              if (e.key === "Escape" && !e.repeat) giveUp();
+              // Names never contain "?", so it can ask for a hint.
+              if (e.key === "?") {
+                e.preventDefault();
+                if (!e.repeat) void showHint();
+              }
+            }}
             maxLength={100}
             placeholder="First and last name"
             aria-label="Actor's full name"
@@ -437,7 +446,8 @@ export default function Game() {
             // preventDefault keeps the input focused
             <div className="flex gap-2" onMouseDown={(e) => e.preventDefault()}>
               <button type="button" disabled={!playing} onClick={giveUp} className={secondary}>
-                Give up
+                Don&apos;t know
+                <kbd className="ml-2 rounded border border-neutral-700 px-1.5 py-0.5 font-sans text-[10px] text-neutral-400">Esc</kbd>
               </button>
               {/* The wrapper takes the hover, so the label also shows on a disabled button. */}
               <div className="group relative flex">
@@ -449,6 +459,7 @@ export default function Game() {
                   className={secondary}
                 >
                   Hint {hintLevel}/{HINT_LEVELS}
+                  <kbd className="ml-2 rounded border border-neutral-700 px-1.5 py-0.5 font-sans text-[10px] text-neutral-400">?</kbd>
                 </button>
                 <span
                   id="next-hint"
