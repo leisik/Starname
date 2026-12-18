@@ -1,36 +1,100 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Starname
 
-## Getting Started
+A web game: you see a photo of a famous actor and type their full name.
 
-First, run the development server:
+Built with Next.js (App Router), Tailwind CSS and Supabase, with data and photos from TMDB.
+
+## Setup
+
+You need Node.js 22.12 or newer (24 LTS is a safe choice), and free accounts at [Supabase](https://supabase.com) and [TMDB](https://www.themoviedb.org).
+
+### 1. Install
+
+```bash
+npm install
+cp .env.example .env.local
+```
+
+`.env.local` holds your keys. Git ignores it; never commit it.
+
+### 2. Create a Supabase project
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. Put the project URL in `NEXT_PUBLIC_SUPABASE_URL`.
+3. Under **Project Settings → API Keys**, copy a **secret key** (`sb_secret_…`, or the legacy `service_role` key) into `SUPABASE_SERVICE_ROLE_KEY`. The publishable key will not work.
+
+The secret key has full access to the database. Never give it a `NEXT_PUBLIC_` prefix.
+
+### 3. Run the migration
+
+Open the project's [SQL editor](https://supabase.com/dashboard/project/_/sql/new), paste the contents of `supabase/migrations/0001_init.sql` and click **Run**.
+
+### 4. Get a TMDB token
+
+In your TMDB account, open **Settings → API** and request an API key for personal use. Copy the **API Read Access Token** (the long one) into `TMDB_READ_TOKEN`.
+
+### 5. Fill the database
+
+```bash
+npm run seed
+```
+
+This adds about 1,500 actors, taken from the lead casts of TMDB's most-voted movies, and takes several minutes. It is safe to run again. To try the TMDB side without writing anything:
+
+```bash
+npm run seed -- --limit=20 --dry-run
+```
+
+### 6. Start the app
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How to play
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Type the actor's first and last name and press Enter. Try as often as you like.
+- **Almost!** means a spelling slip or swapped words. Capitals, accents, hyphens, middle names and "Jr." don't matter.
+- **Hint** reveals, one at a time: what the actor is known for, the length of the name, the first letter.
+- **Give up** shows the name and ends your streak.
+- Score, streak and recent results are kept until you close the browser.
 
-## Learn More
+## Commands
 
-To learn more about Next.js, take a look at the following resources:
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server |
+| `npm run build`, `npm start` | Production build and server |
+| `npm test` | Unit tests (Vitest) |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript check |
+| `npm run seed` | Fill or update the database |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Where things are
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Path | Contents |
+|---|---|
+| `src/components/Game.tsx` | The game screen |
+| `src/app/play/actions.ts` | Checking guesses, hints, giving up |
+| `src/app/api/rounds/route.ts`, `src/lib/rounds.ts` | Picking actors and creating rounds |
+| `src/lib/match.ts` | Name matching |
+| `src/lib/hints.ts` | What each hint shows |
+| `src/lib/seal.ts` | Encrypts names sent ahead to the browser |
+| `scripts/seed-tmdb.ts` | Seed script |
+| `supabase/migrations/` | Database schema |
 
-## Deploy on Vercel
+The database is reached only from the server, and row-level security is on for both tables. An actor's name is never readable in the browser before the round ends, apart from what hints give away. People have a `category` column, so other kinds of famous people can be added later.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Deploying to Vercel
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Import the repository in [Vercel](https://vercel.com) and add `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as environment variables. The app doesn't need `TMDB_READ_TOKEN` there: only the seed script uses it, and you run that, like the migration, from your own computer.
+
+## Attribution
+
+<img src="public/tmdb-logo.svg" alt="TMDB" width="120">
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+The project is non-commercial: no ads or payments. TMDB requires a separate licence for commercial use.
