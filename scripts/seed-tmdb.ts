@@ -13,6 +13,11 @@ const limit = Number(
   process.argv.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? 1500,
 );
 
+// Names to show instead of TMDB's, by TMDB id. TMDB's name stays as an alias.
+const NAME_OVERRIDES: Record<number, string> = {
+  3136: "Salma Hayek", // TMDB: "Salma Hayek Pinault"
+};
+
 type Movie = { id: number; title: string };
 type CastMember = {
   id: number;
@@ -141,12 +146,13 @@ async function main() {
 
   // Written after the scan so known_for includes every movie seen.
   for (const person of accepted) {
+    const name = NAME_OVERRIDES[person.id] ?? person.name.trim();
     rows.push({
       tmdb_id: person.id,
-      full_name: person.name.trim(),
-      aliases: [...new Set(person.also_known_as.map((a) => a.trim()))].filter(
-        (a) => isLatin(a) && a !== person.name,
-      ),
+      full_name: name,
+      aliases: [
+        ...new Set([person.name, ...person.also_known_as].map((a) => a.trim())),
+      ].filter((a) => isLatin(a) && a !== name),
       category: "actor",
       photo_path: person.profile_path,
       popularity: person.popularity,

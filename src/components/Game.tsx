@@ -2,13 +2,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getHint,
   type Result,
   skipRound,
   submitGuess,
 } from "@/app/play/actions";
+import Keyboard from "@/components/Keyboard";
 import { type Hint, HINT_LEVELS, HINT_NAMES } from "@/lib/hints";
 import type { Round } from "@/lib/rounds";
 import { loadSession, saveSession } from "@/lib/session";
@@ -17,8 +18,6 @@ const REVEAL_MS = 2000;
 // Actors loaded ahead, photos included, so the next one opens at once.
 const QUEUE_SIZE = 5;
 const HISTORY_SIZE = 7;
-// Below this visible height (a phone with its keyboard open) history is hidden.
-const COMPACT_HEIGHT = 560;
 
 type Past = { roundId: string; photoUrl: string; name: string; correct: boolean };
 
@@ -48,7 +47,22 @@ const shortName = (name: string) =>
 
 type Status = "loading" | "playing" | "checking" | "result" | "error";
 
+// Touch screens get the on-screen keyboard.
+const TOUCH = "(pointer: coarse)";
+function useTouch() {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = window.matchMedia(TOUCH);
+      query.addEventListener("change", changed);
+      return () => query.removeEventListener("change", changed);
+    },
+    () => window.matchMedia(TOUCH).matches,
+    () => false,
+  );
+}
+
 export default function Game() {
+  const touch = useTouch();
   const [status, setStatus] = useState<Status>("loading");
   const [round, setRound] = useState<Round | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -56,7 +70,6 @@ export default function Game() {
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [history, setHistory] = useState<Past[]>([]);
-  const [compact, setCompact] = useState(false);
   const [hint, setHint] = useState<ShownHint | null>(null);
   const [hinting, setHinting] = useState(false);
   const [miss, setMiss] = useState<"wrong" | "close" | null>(null);
@@ -166,26 +179,6 @@ export default function Game() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 
-  // Fit the app into what is visible: on iOS the keyboard covers the page
-  // without resizing it.
-  useEffect(() => {
-    const view = window.visualViewport;
-    if (!view) return;
-    const root = document.documentElement;
-    const fit = () => {
-      if (view.scale > 1) return; // pinch zoom: leave the layout alone
-      root.style.setProperty("--app-height", `${view.height}px`);
-      setCompact(view.height < COMPACT_HEIGHT);
-      window.scrollTo(0, 0);
-    };
-    fit();
-    view.addEventListener("resize", fit);
-    return () => {
-      view.removeEventListener("resize", fit);
-      root.style.removeProperty("--app-height");
-    };
-  }, []);
-
   async function answer(send: (current: Round) => Promise<Result>) {
     if (status !== "playing" || !round) return;
     setStatus("checking");
@@ -228,19 +221,42 @@ export default function Game() {
     }
   }
 
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  function submit() {
     if (status === "result") void loadRound();
     else if (guess.trim()) void answer((current) => submitGuess(current.roundId, guess));
   }
 
-  const playing = status === "playing";
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    submit();
+  }
 
+  function giveUp() {
+    void answer((current) => skipRound(current.roundId, current.sealedName));
+  }
+
+  // The on-screen keys edit at the cursor, replacing any selection, as a real
+  // keyboard does. They work on the field itself, so holding a key stays current.
+  function edit(text: string, deleting = false) {
+    const field = input.current;
+    if (!field || field.readOnly) return;
+    let start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    if (deleting && start === end) start = Math.max(0, start - 1);
+    if (text === " " && (start === 0 || field.value[start - 1] === " ")) return;
+    if (field.value.length - (end - start) + text.length > field.maxLength) return;
+    field.focus();
+    field.setRangeText(text, start, end, "end");
+    setGuess(field.value);
+    setMiss(null);
+  }
+
+  const playing = status === "playing";
   const secondary =
     "btn h-12 rounded-xl border border-neutral-800 bg-neutral-900 px-4 text-sm font-medium enabled:hover:border-neutral-500";
 
   return (
-    <div className="flex min-h-0 w-full max-w-md flex-1 flex-col gap-3">
+    <div className="flex min-h-0 w-full max-w-md flex-1 flex-col gap-3 [@media(max-height:700px)]:gap-2">
       <header className="flex items-center justify-between">
         <Link href="/" className="text-xl font-bold tracking-tight">
           Star<span className="text-amber-400">name</span>
@@ -335,15 +351,14 @@ export default function Game() {
         </div>
       </div>
 
-      {!compact && (
-        <ol aria-label="Last results, newest first" className="grid grid-cols-7 gap-1">
+      <ol aria-label="Last results, newest first" className="grid grid-cols-7 gap-1 [@media(max-height:620px)]:hidden">
           {Array.from({ length: HISTORY_SIZE }, (_, i) => {
             const past = history[i];
             if (!past) {
               return (
                 <li key={`empty-${i}`} aria-hidden className="flex flex-col items-center gap-1">
                   <span className="size-10 rounded-full border border-dashed border-neutral-800" />
-                  <span className="h-3.5" />
+                  <span className="h-3.5 [@media(max-height:760px)]:hidden" />
                 </li>
               );
             }
@@ -355,7 +370,7 @@ export default function Game() {
                     {past.correct ? "✓" : "✗"}
                   </span>
                 </span>
-                <span className={`w-full truncate text-center text-[10px] leading-3.5 ${past.correct ? "text-green-400" : "text-red-400"}`}>
+                <span className={`w-full truncate text-center text-[10px] leading-3.5 [@media(max-height:760px)]:hidden ${past.correct ? "text-green-400" : "text-red-400"}`}>
                   <span className="sr-only">{past.correct ? "Correct: " : "Missed: "}</span>
                   {shortName(past.name)}
                 </span>
@@ -363,7 +378,6 @@ export default function Game() {
             );
           })}
         </ol>
-      )}
 
       {status === "error" ? (
         <div className="flex flex-col items-center gap-2">
@@ -375,7 +389,7 @@ export default function Game() {
       ) : (
         <form
           onSubmit={onSubmit}
-          className={`flex w-full flex-col gap-2 ${miss ? "animate-shake" : ""}`}
+          className={`flex w-full flex-col gap-2 ${touch ? "pb-1" : ""} ${miss ? "animate-shake" : ""}`}
         >
           <input
             ref={input}
@@ -395,7 +409,9 @@ export default function Game() {
             autoCapitalize="words"
             spellCheck={false}
             enterKeyHint="send"
-            className={`h-13 w-full rounded-xl border bg-neutral-900 px-4 text-lg outline-none transition-[border-color,box-shadow] duration-200 focus:ring-4 ${
+            // Keeps the phone keyboard shut; the cursor and selection still work.
+            inputMode={touch ? "none" : "text"}
+            className={`h-13 capitalize placeholder:normal-case ${touch ? "!h-11 [@media(max-height:700px)]:!h-10" : ""} w-full rounded-xl border bg-neutral-900 px-4 text-lg outline-none transition-[border-color,box-shadow] duration-200 focus:ring-4 ${
               miss === "close"
                 ? "border-amber-400 focus:ring-amber-400/20"
                 : miss
@@ -403,38 +419,54 @@ export default function Game() {
                 : "border-neutral-800 hover:border-neutral-600 focus:border-neutral-400 focus:ring-white/10"
             }`}
           />
-          {/* preventDefault keeps the input focused and the phone keyboard open */}
-          <div className="flex gap-2" onMouseDown={(e) => e.preventDefault()}>
-            <button type="button" disabled={!playing} onClick={() => void answer((current) => skipRound(current.roundId, current.sealedName))} className={secondary}>
-              Give up
-            </button>
-            {/* The wrapper takes the hover, so the label also shows on a disabled button. */}
-            <div className="group relative flex">
-              <button
-                type="button"
-                disabled={!playing || hinting || hintLevel >= HINT_LEVELS}
-                onClick={() => void showHint()}
-                aria-describedby="next-hint"
-                className={secondary}
-              >
-                Hint {hintLevel}/{HINT_LEVELS}
+          {touch ? (
+            <Keyboard
+              onLetter={(letter) => edit(letter)}
+              onDelete={() => edit("", true)}
+              onSubmit={submit}
+              onGiveUp={giveUp}
+              onHint={() => void showHint()}
+              submitLabel={status === "result" ? "Next" : "Submit"}
+              hintLabel={`Hint ${hintLevel}/${HINT_LEVELS}`}
+              nextHint={HINT_NAMES[hintLevel] ?? "No more"}
+              canSubmit={status === "result" || (playing && !!guess.trim())}
+              canGiveUp={playing}
+              canHint={playing && !hinting && hintLevel < HINT_LEVELS}
+            />
+          ) : (
+            // preventDefault keeps the input focused
+            <div className="flex gap-2" onMouseDown={(e) => e.preventDefault()}>
+              <button type="button" disabled={!playing} onClick={giveUp} className={secondary}>
+                Give up
               </button>
-              <span
-                id="next-hint"
-                role="tooltip"
-                className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-md bg-neutral-100 px-2.5 py-1 text-xs font-medium text-black opacity-0 shadow-lg transition-[opacity,translate] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-has-focus-visible:translate-y-0 group-has-focus-visible:opacity-100"
+              {/* The wrapper takes the hover, so the label also shows on a disabled button. */}
+              <div className="group relative flex">
+                <button
+                  type="button"
+                  disabled={!playing || hinting || hintLevel >= HINT_LEVELS}
+                  onClick={() => void showHint()}
+                  aria-describedby="next-hint"
+                  className={secondary}
+                >
+                  Hint {hintLevel}/{HINT_LEVELS}
+                </button>
+                <span
+                  id="next-hint"
+                  role="tooltip"
+                  className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-md bg-neutral-100 px-2.5 py-1 text-xs font-medium text-black opacity-0 shadow-lg transition-[opacity,translate] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-has-focus-visible:translate-y-0 group-has-focus-visible:opacity-100"
+                >
+                  {HINT_NAMES[hintLevel] ?? "No more hints"}
+                </span>
+              </div>
+              <button
+                type="submit"
+                disabled={status !== "result" && (!playing || !guess.trim())}
+                className="btn h-12 flex-1 rounded-xl bg-amber-400 font-semibold text-black"
               >
-                {HINT_NAMES[hintLevel] ?? "No more hints"}
-              </span>
+                {status === "result" ? "Next" : "Submit"}
+              </button>
             </div>
-            <button
-              type="submit"
-              disabled={status !== "result" && (!playing || !guess.trim())}
-              className="btn h-12 flex-1 rounded-xl bg-amber-400 font-semibold text-black"
-            >
-              {status === "result" ? "Next" : "Submit"}
-            </button>
-          </div>
+          )}
         </form>
       )}
     </div>
