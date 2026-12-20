@@ -3,8 +3,8 @@
 // database lookup while the player waits.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
-// Every name is padded to this size, so the length gives nothing away.
-const SIZE = 128;
+// Texts are padded to a fixed size, so the length gives nothing away.
+const DEFAULT_SIZE = 128;
 
 function key() {
   const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -12,12 +12,13 @@ function key() {
   return createHash("sha256").update(`starname-seal:${secret}`).digest();
 }
 
-export function seal(roundId: string, name: string): string {
+export function seal(roundId: string, text: string, size = DEFAULT_SIZE): string {
+  if (Buffer.byteLength(text) > size) throw new Error("Text too long to seal");
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(), iv);
   cipher.setAAD(Buffer.from(roundId)); // only opens for this round
-  const padded = Buffer.alloc(SIZE);
-  padded.write(name);
+  const padded = Buffer.alloc(size);
+  padded.write(text);
   const body = Buffer.concat([cipher.update(padded), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64url");
 }

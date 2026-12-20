@@ -61,6 +61,12 @@ Open [http://localhost:3000](http://localhost:3000).
 - **Don't know** (or Esc) shows the name and ends your streak.
 - Score, streak and recent results are kept until you close the browser.
 
+## Training
+
+`/train` is for learning the faces. A session has 10 actors: new ones are introduced with their name, then you choose the right name out of four (all of the same gender, as TMDB records it). A miss comes back a few questions later, and actors you answer right return after longer and longer breaks (1, 3, 7, 14, 30 days). Progress is kept in your browser, not on a server.
+
+Training needs `supabase/migrations/0002_training.sql`. After running it, run `npm run seed` again to store each actor's gender.
+
 ## Commands
 
 | Command | What it does |

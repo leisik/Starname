@@ -30,9 +30,15 @@ export default function Home() {
           ))}
         </ol>
       </div>
-      <div className="w-full animate-rise [animation-delay:240ms]">
+      <div className="flex w-full animate-rise flex-col gap-2 [animation-delay:240ms]">
         <Link href="/play" className="btn block rounded-2xl bg-amber-400 py-4 text-lg font-bold text-black">
           Play
+        </Link>
+        <Link
+          href="/train"
+          className="btn block rounded-2xl bg-neutral-900 py-4 text-lg font-bold ring-1 ring-inset ring-neutral-700 hover:ring-neutral-500"
+        >
+          Training
         </Link>
       </div>
     </main>

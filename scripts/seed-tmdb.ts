@@ -32,6 +32,7 @@ type Person = {
   popularity: number;
   profile_path: string | null;
   adult: boolean;
+  gender: number;
 };
 
 function env(name: string): string {
@@ -156,6 +157,7 @@ async function main() {
       category: "actor",
       photo_path: person.profile_path,
       popularity: person.popularity,
+      gender: person.gender ?? 0,
       known_for: knownFor.get(person.id) ?? [],
     });
     if (rows.length === BATCH_SIZE) await flush();
