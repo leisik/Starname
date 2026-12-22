@@ -11,6 +11,7 @@ import {
 } from "@/app/play/actions";
 import Keyboard from "@/components/Keyboard";
 import { type Hint, HINT_LEVELS, HINT_NAMES } from "@/lib/hints";
+import { LEVELS, type LevelId } from "@/lib/levels";
 import type { Round } from "@/lib/rounds";
 import { loadSession, saveSession } from "@/lib/session";
 
@@ -24,6 +25,7 @@ type Past = { roundId: string; photoUrl: string; name: string; correct: boolean 
 type ShownHint = Hint & { level: number };
 
 type Saved = {
+  level?: LevelId;
   score: number;
   streak: number;
   history: Past[];
@@ -32,10 +34,10 @@ type Saved = {
   hint: ShownHint | null;
 };
 
-async function fetchRounds(count: number): Promise<Round[]> {
+async function fetchRounds(count: number, level: LevelId): Promise<Round[]> {
   const response = await fetch("/api/rounds", {
     method: "POST",
-    body: JSON.stringify({ count }),
+    body: JSON.stringify({ count, level }),
   });
   if (!response.ok) throw new Error("Could not load rounds");
   return response.json();
@@ -65,6 +67,7 @@ export default function Game() {
   const touch = useTouch();
   const [status, setStatus] = useState<Status>("loading");
   const [round, setRound] = useState<Round | null>(null);
+  const [level, setLevel] = useState<LevelId>(1);
   const [result, setResult] = useState<Result | null>(null);
   const [guess, setGuess] = useState("");
   const [score, setScore] = useState(0);
@@ -77,6 +80,8 @@ export default function Game() {
   const [outgoing, setOutgoing] = useState<Round | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const started = useRef(false);
+  // Read by refill, which can run before a level change has rendered.
+  const levelRef = useRef<LevelId>(1);
   const queue = useRef<Round[]>([]);
   const refilling = useRef<Promise<void> | null>(null);
 
@@ -84,14 +89,18 @@ export default function Game() {
   function refill(): Promise<void> {
     const missing = QUEUE_SIZE - queue.current.length;
     if (!refilling.current && missing > 0) {
-      refilling.current = fetchRounds(missing)
+      const wanted = levelRef.current;
+      const request: Promise<void> = fetchRounds(missing, wanted)
         .then((rounds) => {
+          // The player changed level while these were on the way.
+          if (levelRef.current !== wanted) return;
           for (const r of rounds) new window.Image().src = r.photoUrl;
           queue.current.push(...rounds);
         })
         .finally(() => {
-          refilling.current = null;
+          if (refilling.current === request) refilling.current = null;
         });
+      refilling.current = request;
     }
     return refilling.current ?? Promise.resolve();
   }
@@ -128,10 +137,13 @@ export default function Game() {
     // Storage exists only in the browser, so it can only be read after mounting.
     /* eslint-disable react-hooks/set-state-in-effect */
     const saved = loadSession<Saved>();
-    if (!saved) {
+    // A game saved before levels existed has rounds from every level: drop it.
+    if (!saved?.level) {
       void loadRound();
       return;
     }
+    levelRef.current = saved.level;
+    setLevel(saved.level);
     setScore(saved.score);
     setStreak(saved.streak);
     setHistory(saved.history);
@@ -154,13 +166,14 @@ export default function Game() {
     if (status === "loading" || status === "error" || !round) return;
     const open = status !== "result";
     saveSession<Saved>({
+      level,
       score,
       streak,
       history,
       rounds: open ? [round, ...queue.current] : queue.current,
       hint: open ? hint : null,
     });
-  }, [status, round, score, streak, history, hint]);
+  }, [status, level, round, score, streak, history, hint]);
 
   useEffect(() => {
     if (status !== "playing") return;
@@ -204,6 +217,21 @@ export default function Game() {
     } catch {
       setStatus("error");
     }
+  }
+
+  // The open actor is dropped, so the streak ends: no skipping for free.
+  function changeLevel(next: LevelId) {
+    if (next === level || status === "loading" || status === "checking") return;
+    levelRef.current = next;
+    queue.current = [];
+    refilling.current = null;
+    setLevel(next);
+    setStreak(0);
+    setResult(null);
+    setHint(null);
+    setMiss(null);
+    setGuess("");
+    void loadRound();
   }
 
   const hintLevel = hint?.level ?? 0;
@@ -276,6 +304,29 @@ export default function Game() {
           ))}
         </dl>
       </header>
+
+      <div
+        role="group"
+        aria-label="Difficulty"
+        className="grid grid-cols-4 gap-1 rounded-xl bg-neutral-900 p-1 ring-1 ring-white/10"
+        // preventDefault keeps the input focused
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        {LEVELS.map(({ id, name }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={id === level}
+            disabled={status === "loading" || status === "checking"}
+            onClick={() => changeLevel(id)}
+            className={`rounded-lg py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+              id === level ? "bg-amber-400 text-black" : "text-neutral-400 enabled:hover:text-white"
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <div
