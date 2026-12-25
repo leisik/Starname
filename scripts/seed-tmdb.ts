@@ -18,7 +18,7 @@ const NAME_OVERRIDES: Record<number, string> = {
   3136: "Salma Hayek", // TMDB: "Salma Hayek Pinault"
 };
 
-type Movie = { id: number; title: string };
+type Movie = { id: number; title: string; vote_count: number };
 type CastMember = {
   id: number;
   order: number;
@@ -32,6 +32,7 @@ type Person = {
   popularity: number;
   profile_path: string | null;
   adult: boolean;
+  gender: number;
 };
 
 function env(name: string): string {
@@ -82,16 +83,18 @@ async function main() {
       );
   if (db) {
     // Fail now, not after minutes of fetching.
-    const { error } = await db.from("people").select("id").limit(1);
+    const { error } = await db.from("people").select("fame").limit(1);
     if (error) {
       throw new Error(
-        `Supabase: ${error.message}\nHas supabase/migrations/0001_init.sql been run?`,
+        `Supabase: ${error.message}\nHave the files in supabase/migrations/ been run?`,
       );
     }
   }
 
   const seen = new Set<number>();
   const knownFor = new Map<number, string[]>();
+  const fame = new Map<number, number>();
+  const scanned = new Set<number>();
   let rows: Record<string, unknown>[] = [];
   let saved = 0;
 
@@ -118,6 +121,9 @@ async function main() {
 
     for (const movie of movies.results) {
       if (accepted.length >= limit) break;
+      // Pages can overlap; a movie must count once.
+      if (scanned.has(movie.id)) continue;
+      scanned.add(movie.id);
       const { cast } = await tmdb<{ cast: CastMember[] }>(
         `/movie/${movie.id}/credits`,
       );
@@ -127,6 +133,7 @@ async function main() {
         if (member.known_for_department !== "Acting") continue;
         if (!member.profile_path) continue;
 
+        fame.set(member.id, (fame.get(member.id) ?? 0) + movie.vote_count);
         const titles = knownFor.get(member.id) ?? [];
         if (titles.length < 3 && !titles.includes(movie.title)) {
           knownFor.set(member.id, [...titles, movie.title]);
@@ -156,6 +163,8 @@ async function main() {
       category: "actor",
       photo_path: person.profile_path,
       popularity: person.popularity,
+      fame: fame.get(person.id) ?? 0,
+      gender: person.gender ?? 0,
       known_for: knownFor.get(person.id) ?? [],
     });
     if (rows.length === BATCH_SIZE) await flush();

@@ -27,7 +27,7 @@ The secret key has full access to the database. Never give it a `NEXT_PUBLIC_` p
 
 ### 3. Run the migration
 
-Open the project's [SQL editor](https://supabase.com/dashboard/project/_/sql/new), paste the contents of `supabase/migrations/0001_init.sql` and click **Run**.
+Open the project's [SQL editor](https://supabase.com/dashboard/project/_/sql/new), paste the contents of each file in `supabase/migrations/`, in order, and click **Run**.
 
 ### 4. Get a TMDB token
 
@@ -55,11 +55,18 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## How to play
 
+- Pick a level: **Superstar** (the 150 best-known actors), **Star** (up to rank 400), **Familiar face** (up to 800) or **Deep cut** (the rest). Fame is the total TMDB votes of the movies an actor has a lead part in. Changing level ends your streak.
 - Type the actor's first and last name and press Enter. Try as often as you like.
 - **Almost!** means a spelling slip or swapped words. Capitals, accents, hyphens, middle names and "Jr." don't matter.
 - **Hint** (or ?) reveals, one at a time: what the actor is known for, the length of the name, the first letter.
 - **Don't know** (or Esc) shows the name and ends your streak.
 - Score, streak and recent results are kept until you close the browser.
+
+## Training
+
+`/train` is for learning the faces. A session has 10 actors: new ones are introduced with their name, then you choose the right name out of four (all of the same gender, as TMDB records it). A miss comes back a few questions later, and actors you answer right return after longer and longer breaks (1, 3, 7, 14, 30 days). Progress is kept in your browser, not on a server.
+
+Training needs `supabase/migrations/0002_training.sql`. After running it, run `npm run seed` again to store each actor's gender.
 
 ## Commands
 
